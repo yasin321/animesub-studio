@@ -3,6 +3,8 @@ const state = {
   selectedJobId: null,
   activeDetail: null,
   sse: null,
+  fsTargetInputId: null,
+  fsParentDir: '',
 };
 
 async function api(url, options = {}) {
@@ -33,6 +35,14 @@ function fmtMs(ms) {
   return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function formatBytes(bytes) {
+  if (bytes === undefined) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
 // Tabs
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -42,6 +52,150 @@ document.querySelectorAll('.tab').forEach((btn) => {
     document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
   });
 });
+
+// Drag & Drop File Upload
+const dropZone = document.getElementById('dropZone');
+const dropFileInput = document.getElementById('dropFileInput');
+
+async function handleDroppedFile(file) {
+  const lower = file.name.toLowerCase();
+  const base64 = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const idx = result.indexOf(',');
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
+  const uploaded = await api('/api/upload', {
+    method: 'POST',
+    body: JSON.stringify({ fileName: file.name, contentBase64: base64 }),
+  });
+
+  if (/\.(ttf|otf)$/i.test(lower)) {
+    document.getElementById('fontPath').value = uploaded.filePath;
+  } else if (/\.torrent$/i.test(lower)) {
+    document.getElementById('sourceType').value = 'torrent_file';
+    document.getElementById('sourceUri').value = uploaded.filePath;
+    if (!document.getElementById('jobTitle').value.trim()) {
+      document.getElementById('jobTitle').value = file.name.replace(/\.torrent$/i, '');
+    }
+  } else {
+    if (document.getElementById('sourceType').value === 'local_video' && document.getElementById('sourceUri').value.trim()) {
+      document.getElementById('subtitleFilePath').value = uploaded.filePath;
+    } else {
+      document.getElementById('sourceType').value = 'local_subtitle';
+      document.getElementById('sourceUri').value = uploaded.filePath;
+    }
+    if (!document.getElementById('jobTitle').value.trim()) {
+      document.getElementById('jobTitle').value = file.name.replace(/\.[^.]+$/, '');
+    }
+  }
+}
+
+dropZone.addEventListener('click', () => dropFileInput.click());
+dropFileInput.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (file) {
+    try {
+      await handleDroppedFile(file);
+    } catch (err) {
+      alert(`خطا در آپلود فایل: ${err.message}`);
+    }
+  }
+  dropFileInput.value = '';
+});
+dropZone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropZone.classList.add('dragover');
+});
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  const file = e.dataTransfer?.files?.[0];
+  if (file) {
+    try {
+      await handleDroppedFile(file);
+    } catch (err) {
+      alert(`خطا در آپلود فایل: ${err.message}`);
+    }
+  }
+});
+
+// Local Filesystem Explorer Modal
+const fsModal = document.getElementById('fsModal');
+async function browseDir(dir = '') {
+  const data = await api(`/api/fs/browse?dir=${encodeURIComponent(dir)}`);
+  state.fsParentDir = data.parentDir ?? '';
+  document.getElementById('fsCurrentDir').value = data.currentDir || 'ریشه سیستم';
+
+  document.getElementById('fsRoots').innerHTML = (data.roots || [])
+    .map((r) => `<button type="button" class="btn small secondary fs-root-btn" data-dir="${escapeHtml(r.path)}">${escapeHtml(r.name)}</button>`)
+    .join('');
+  document.querySelectorAll('.fs-root-btn').forEach((b) => {
+    b.addEventListener('click', () => browseDir(b.dataset.dir));
+  });
+
+  const listEl = document.getElementById('fsList');
+  if (!data.currentDir && data.entries.length === 0) {
+    listEl.innerHTML = '<div class="fs-row">یک درایو یا پوشه را از دکمه‌های بالا انتخاب کنید.</div>';
+    return;
+  }
+  if (data.entries.length === 0) {
+    listEl.innerHTML = '<div class="fs-row">فایل رسانه یا زیرنویسی در این پوشه پیدا نشد.</div>';
+    return;
+  }
+
+  listEl.innerHTML = data.entries
+    .map(
+      (entry) => `
+    <div class="fs-row" data-path="${escapeHtml(entry.path)}" data-dir="${entry.isDir ? '1' : '0'}">
+      <span>${entry.isDir ? '📁' : '🎬'} ${escapeHtml(entry.name)}</span>
+      <span class="muted">${entry.isDir ? 'DIR' : formatBytes(entry.sizeBytes)}</span>
+    </div>`,
+    )
+    .join('');
+
+  listEl.querySelectorAll('.fs-row').forEach((row) => {
+    row.addEventListener('click', () => {
+      const selectedPath = row.dataset.path;
+      if (!selectedPath) return;
+      if (row.dataset.dir === '1') {
+        browseDir(selectedPath);
+        return;
+      }
+      const targetInput = document.getElementById(state.fsTargetInputId);
+      if (targetInput) {
+        targetInput.value = selectedPath;
+        if (state.fsTargetInputId === 'sourceUri') {
+          const lower = selectedPath.toLowerCase();
+          if (/\.(ass|ssa|srt|vtt)$/i.test(lower)) document.getElementById('sourceType').value = 'local_subtitle';
+          else if (/\.torrent$/i.test(lower)) document.getElementById('sourceType').value = 'torrent_file';
+          else document.getElementById('sourceType').value = 'local_video';
+          if (!document.getElementById('jobTitle').value.trim()) {
+            const parts = selectedPath.split(/[\\/]/);
+            document.getElementById('jobTitle').value = parts[parts.length - 1].replace(/\.[^.]+$/, '');
+          }
+        }
+      }
+      fsModal.classList.add('hidden');
+    });
+  });
+}
+
+document.querySelectorAll('.browse-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.fsTargetInputId = btn.dataset.target;
+    fsModal.classList.remove('hidden');
+    browseDir('');
+  });
+});
+document.getElementById('fsCloseBtn').addEventListener('click', () => fsModal.classList.add('hidden'));
+document.getElementById('fsUpBtn').addEventListener('click', () => browseDir(state.fsParentDir));
 
 // Doctor
 async function refreshDoctor() {
@@ -159,8 +313,58 @@ function renderActiveJob(detail) {
   logsEl.scrollTop = logsEl.scrollHeight;
 
   document.getElementById('glossarySeriesKey').value = job.seriesKey;
+  setupVideoPreview(job);
   renderCuesTable(cues, job);
 }
+
+// Video Player & Live Persian Subtitle Overlay
+const previewVideo = document.getElementById('previewVideo');
+const liveSubOverlay = document.getElementById('liveSubOverlay');
+
+function setupVideoPreview(job) {
+  const card = document.getElementById('videoPreviewCard');
+  if (job.videoPath || job.outputMkvPath) {
+    card.classList.remove('hidden');
+    const targetSrc = `/api/jobs/${encodeURIComponent(job.id)}/video`;
+    if (previewVideo.dataset.jobId !== job.id) {
+      previewVideo.dataset.jobId = job.id;
+      previewVideo.src = targetSrc;
+      document.getElementById('videoPreviewNote').textContent =
+        'روی زمان هر خط کلیک کنید تا ویدیو به همان لحظه بپرد (در صورت عدم پخش کدک HEVC در مرورگر، خروجی SoftSub را در VLC یا K-Lite تست کنید).';
+    }
+  } else {
+    card.classList.add('hidden');
+    previewVideo.removeAttribute('src');
+    delete previewVideo.dataset.jobId;
+  }
+}
+
+previewVideo.addEventListener('timeupdate', () => {
+  const cues = state.activeDetail?.cues || [];
+  const tMs = previewVideo.currentTime * 1000;
+  const active = cues.find((c) => !c.nonTranslatable && tMs >= c.startMs && tMs <= c.endMs);
+  if (!active) {
+    liveSubOverlay.classList.add('hidden');
+    return;
+  }
+  const text = (active.translatedText || active.rawText || '')
+    .replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/\{[^}]*\}/g, '')
+    .replace(/\\N/g, '\n')
+    .trim();
+
+  if (!text) {
+    liveSubOverlay.classList.add('hidden');
+    return;
+  }
+  liveSubOverlay.classList.toggle('top', /\\an8/i.test(active.rawText));
+  liveSubOverlay.textContent = text;
+  liveSubOverlay.classList.remove('hidden');
+
+  document.querySelectorAll('#cuesTbody tr').forEach((tr) => {
+    tr.classList.toggle('active-cue', Number(tr.dataset.cueId) === active.id);
+  });
+});
 
 function renderCuesTable(cues, job) {
   document.getElementById('editorJobHint').textContent = `تسک فعال: ${job.title} (${cues.length} خط)`;
@@ -182,9 +386,11 @@ function renderCuesTable(cues, job) {
               .map((i) => `<span class="qa-pill ${escapeHtml(i.severity)}" title="${escapeHtml(i.message)}">${escapeHtml(i.code)}</span>`)
               .join('');
       return `
-      <tr>
+      <tr data-cue-id="${c.id}">
         <td>${c.id}</td>
-        <td class="ltr-input" style="white-space:nowrap;">${fmtMs(c.startMs)} → ${fmtMs(c.endMs)}</td>
+        <td class="ltr-input" style="white-space:nowrap;">
+          <button type="button" class="seek-btn" data-start-ms="${c.startMs}">${fmtMs(c.startMs)} → ${fmtMs(c.endMs)}</button>
+        </td>
         <td>${escapeHtml(c.actor || c.style)} ${c.isSign ? '<span class="qa-pill warning">SIGN</span>' : ''}</td>
         <td class="cue-src">${escapeHtml(c.rawText)}</td>
         <td><textarea class="cue-edit" data-cue-id="${c.id}" ${c.nonTranslatable ? 'disabled' : ''}>${escapeHtml(c.translatedText ?? '')}</textarea></td>
@@ -194,14 +400,26 @@ function renderCuesTable(cues, job) {
     })
     .join('');
 
+  tbody.querySelectorAll('.seek-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!previewVideo.getAttribute('src')) return;
+      previewVideo.currentTime = Number(btn.dataset.startMs) / 1000;
+      previewVideo.play().catch(() => {});
+    });
+  });
+
   tbody.querySelectorAll('.save-cue-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const cueId = btn.dataset.cueId;
       const textarea = tbody.querySelector(`textarea[data-cue-id="${cueId}"]`);
-      await api(`/api/jobs/${encodeURIComponent(job.id)}/cues/${cueId}`, {
+      const res = await api(`/api/jobs/${encodeURIComponent(job.id)}/cues/${cueId}`, {
         method: 'PATCH',
         body: JSON.stringify({ translatedText: textarea.value }),
       });
+      if (state.activeDetail) {
+        const target = state.activeDetail.cues.find((x) => x.id === Number(cueId));
+        if (target && res.cue) Object.assign(target, res.cue);
+      }
       selectJob(job.id);
     });
   });

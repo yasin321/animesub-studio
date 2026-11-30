@@ -140,6 +140,38 @@ body {
   gap: 12px;
 }
 
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  text-align: center;
+  background: rgba(99, 102, 241, 0.05);
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+  font-size: 13px;
+}
+
+.drop-zone.dragover {
+  border-color: var(--accent);
+  background: rgba(99, 102, 241, 0.16);
+}
+
+.drop-zone code {
+  direction: ltr;
+  unicode-bidi: isolate;
+  color: #a5b4fc;
+}
+
+.input-with-btn {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.input-with-btn input {
+  flex: 1;
+}
+
 .form-stack {
   display: flex;
   flex-direction: column;
@@ -198,9 +230,10 @@ input, select, textarea {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
 }
 
-.btn.small { padding: 5px 10px; font-size: 12px; }
+.btn.small { padding: 6px 10px; font-size: 12px; }
 .btn.primary { background: var(--accent); color: #fff; }
 .btn.primary:hover { background: var(--accent-hover); }
 .btn.secondary { background: var(--surface-2); color: var(--text); border-color: var(--border); }
@@ -217,7 +250,7 @@ input, select, textarea {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 440px;
+  max-height: 520px;
   overflow-y: auto;
 }
 
@@ -316,6 +349,43 @@ input, select, textarea {
   font-family: ui-monospace, Consolas, monospace;
 }
 
+.video-stage {
+  position: relative;
+  width: 100%;
+  max-width: 920px;
+  margin-inline: auto;
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.video-stage video {
+  display: block;
+  width: 100%;
+  max-height: 460px;
+}
+
+.sub-overlay {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  bottom: 52px;
+  text-align: center;
+  pointer-events: none;
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 2px 6px #000, 0 0 3px #000, -1px -1px 0 #000, 1px 1px 0 #000;
+  line-height: 1.5;
+  padding: 4px 10px;
+}
+
+.sub-overlay.top {
+  bottom: auto;
+  top: 18px;
+}
+
 .table-wrap {
   overflow-x: auto;
   margin-top: 12px;
@@ -337,6 +407,20 @@ input, select, textarea {
   text-align: right;
   color: var(--muted);
   font-weight: 600;
+}
+
+.cue-table tr.active-cue {
+  background: rgba(99, 102, 241, 0.14);
+}
+
+.seek-btn {
+  cursor: pointer;
+  color: #a5b4fc;
+  text-decoration: underline dotted;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
 }
 
 .cue-src {
@@ -364,3 +448,46 @@ input, select, textarea {
 .qa-pill.error { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
 .qa-pill.warning { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
 .qa-pill.ok { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  display: grid;
+  place-items: center;
+  z-index: 50;
+  padding: 18px;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 720px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+
+.fs-list {
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  direction: ltr;
+  text-align: left;
+}
+
+.fs-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(42, 53, 77, 0.5);
+  cursor: pointer;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+}
+
+.fs-row:hover {
+  background: rgba(99, 102, 241, 0.18);
+}

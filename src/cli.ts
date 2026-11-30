@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { JobOrchestrator } from './agent/orchestrator.ts';
@@ -105,6 +106,7 @@ async function main(): Promise<void> {
       options: {
         port: { type: 'string' },
         host: { type: 'string' },
+        open: { type: 'boolean', default: false },
       },
       allowPositionals: true,
     });
@@ -117,8 +119,18 @@ async function main(): Promise<void> {
     const server = createStudioServer({ store, bus, orchestrator });
 
     server.listen(port, host, () => {
-      console.log(`AnimeSub Studio running at http://${host}:${port}`);
+      const url = `http://${host}:${port}`;
+      console.log(`AnimeSub Studio running at ${url}`);
       console.log(`SQLite DB: ${store.dbPath}`);
+      if (values.open) {
+        if (process.platform === 'win32') {
+          execFile('cmd.exe', ['/c', 'start', '', url], { windowsHide: true }, () => {});
+        } else if (process.platform === 'darwin') {
+          execFile('open', [url], () => {});
+        } else {
+          execFile('xdg-open', [url], () => {});
+        }
+      }
     });
     return;
   }

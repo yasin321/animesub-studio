@@ -30,7 +30,14 @@
       <div class="grid-two">
         <div class="card">
           <h2>ساخت تسک جدید (New Pipeline Job)</h2>
-          <form id="newJobForm" class="form-stack">
+
+          <div id="dropZone" class="drop-zone">
+            <div>فایل <code>.ass</code> / <code>.srt</code> / <code>.torrent</code> یا فونت <code>.ttf</code> را اینجا بکشید و رها کنید</div>
+            <div class="muted">یا با دکمه‌های «مرور» مستقیم فایل‌های بزرگ <code>.mkv / .mp4</code> را از سیستم انتخاب کنید</div>
+            <input type="file" id="dropFileInput" class="hidden" accept=".ass,.ssa,.srt,.vtt,.torrent,.ttf,.otf" />
+          </div>
+
+          <form id="newJobForm" class="form-stack mt-12">
             <label>
               <span>عنوان انیمه / قسمت</span>
               <input type="text" id="jobTitle" required placeholder="مثال: JoJo's Bizarre Adventure - Steel Ball Run - Ep 07" />
@@ -55,17 +62,26 @@
 
             <label>
               <span id="sourceUriLabel">مسیر فایل ویدیو یا لینک منبع</span>
-              <input type="text" id="sourceUri" class="ltr-input" required placeholder="C:\Videos\episode.mkv یا magnet:?xt=urn:btih:..." />
+              <div class="input-with-btn">
+                <input type="text" id="sourceUri" class="ltr-input" required placeholder="C:\Videos\episode.mkv یا magnet:?xt=urn:btih:..." />
+                <button type="button" class="btn small secondary browse-btn" data-target="sourceUri">مرور...</button>
+              </div>
             </label>
 
             <div class="row-2">
               <label>
                 <span>زیرنویس بیرونی (اختیاری)</span>
-                <input type="text" id="subtitleFilePath" class="ltr-input" placeholder="اختیاری: مسیر .ass یا .srt کنار ویدیو" />
+                <div class="input-with-btn">
+                  <input type="text" id="subtitleFilePath" class="ltr-input" placeholder="اختیاری: مسیر .ass یا .srt کنار ویدیو" />
+                  <button type="button" class="btn small secondary browse-btn" data-target="subtitleFilePath">مرور</button>
+                </div>
               </label>
               <label>
                 <span>فونت فارسی برای SoftSub (اختیاری)</span>
-                <input type="text" id="fontPath" class="ltr-input" placeholder="مثال: C:\Fonts\Vazirmatn-Regular.ttf" />
+                <div class="input-with-btn">
+                  <input type="text" id="fontPath" class="ltr-input" placeholder="مثال: C:\Fonts\Vazirmatn-Regular.ttf" />
+                  <button type="button" class="btn small secondary browse-btn" data-target="fontPath">مرور</button>
+                </div>
               </label>
             </div>
 
@@ -145,6 +161,19 @@
 
     <!-- TAB 2: SUBTITLE STUDIO -->
     <section class="panel" id="tab-editor">
+      <div class="card hidden" id="videoPreviewCard" style="margin-bottom: 16px;">
+        <div class="card-header">
+          <div>
+            <h3>پیش‌نمایش زنده ویدیو و زیرنویس فارسی</h3>
+            <p id="videoPreviewNote" class="muted">روی زمان هر خط در جدول زیر کلیک کنید تا ویدیو به همان لحظه بپرد.</p>
+          </div>
+        </div>
+        <div class="video-stage mt-12">
+          <video id="previewVideo" controls preload="metadata"></video>
+          <div id="liveSubOverlay" class="sub-overlay hidden"></div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <div>
@@ -165,7 +194,7 @@
             <thead>
               <tr>
                 <th>#</th>
-                <th>زمان</th>
+                <th>زمان (کلیک = پرش)</th>
                 <th>گوینده / استایل</th>
                 <th>متن اصلی</th>
                 <th>ترجمه فارسی (قابل ویرایش)</th>
@@ -306,6 +335,22 @@
       </div>
     </section>
   </main>
+
+  <!-- FILE BROWSER MODAL -->
+  <div id="fsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="card-header">
+        <h3>انتخاب فایل از سیستم</h3>
+        <button type="button" id="fsCloseBtn" class="btn small danger">بستن</button>
+      </div>
+      <div id="fsRoots" class="btn-group mt-12"></div>
+      <div class="input-with-btn mt-12">
+        <input type="text" id="fsCurrentDir" class="ltr-input" readonly />
+        <button type="button" id="fsUpBtn" class="btn small secondary">پوشه بالا</button>
+      </div>
+      <div id="fsList" class="fs-list mt-12"></div>
+    </div>
+  </div>
 
   <script src="/app.js"></script>
 </body>

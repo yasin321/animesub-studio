@@ -17,12 +17,13 @@ async function invokeHandler(
   method: string,
   urlPath: string,
   body?: unknown,
+  extraHeaders: Record<string, string> = {},
 ): Promise<{ status: number; headers: Record<string, string | number | string[]>; text: string }> {
   const payload = body !== undefined ? Buffer.from(JSON.stringify(body), 'utf8') : Buffer.alloc(0);
   const req = Readable.from(payload.length ? [payload] : []) as unknown as IncomingMessage;
   req.method = method;
   req.url = urlPath;
-  req.headers = { host: '127.0.0.1:4780' };
+  req.headers = { host: '127.0.0.1:4780', ...extraHeaders };
 
   const chunks: Buffer[] = [];
   const resHeaders: Record<string, string | number | string[]> = {};
@@ -47,7 +48,11 @@ async function invokeHandler(
   res.statusCode = 200;
   res.writeHead = ((code: number, headers?: Record<string, string | number | string[]>) => {
     statusCode = code;
-    if (headers) Object.assign(resHeaders, headers);
+    if (headers) {
+      for (const [k, v] of Object.entries(headers)) {
+        resHeaders[k.toLowerCase()] = v;
+      }
+    }
     return res;
   }) as ServerResponse['writeHead'];
   res.setHeader = ((name: string, val: string | number | string[]) => {
@@ -160,6 +165,56 @@ Let's go, Gyro!
     const dlSrt = await invokeHandler(handler, 'GET', `/api/jobs/${job.id}/download/srt`);
     assert.equal(dlSrt.status, 200);
     assert.ok(dlSrt.text.includes('حرکت کنیم، جایرو!'));
+
+    // 8. Drag & drop upload endpoint (allowed vs rejected extensions)
+    const uploadOk = await invokeHandler(handler, 'POST', '/api/upload', {
+      fileName: 'dropped.srt',
+      contentBase64: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHi\n', 'utf8').toString('base64'),
+    });
+    assert.equal(uploadOk.status, 201);
+    const upBody = JSON.parse(uploadOk.text) as { filePath: string };
+    assert.ok(fs.existsSync(upBody.filePath));
+
+    const uploadBad = await invokeHandler(handler, 'POST', '/api/upload', {
+      fileName: 'malware.exe',
+      contentBase64: Buffer.from('MZ').toString('base64'),
+    });
+    assert.equal(uploadBad.status, 400);
+
+    // 9. Local filesystem browser endpoint
+    const browseRoots = await invokeHandler(handler, 'GET', '/api/fs/browse');
+    assert.equal(browseRoots.status, 200);
+    const browseTmp = await invokeHandler(
+      handler,
+      'GET',
+      `/api/fs/browse?dir=${encodeURIComponent(tmpRoot)}`,
+    );
+    assert.equal(browseTmp.status, 200);
+    assert.ok(browseTmp.text.includes('ep7.srt'));
+
+    const browseMiss = await invokeHandler(
+      handler,
+      'GET',
+      `/api/fs/browse?dir=${encodeURIComponent(path.join(tmpRoot, 'does-not-exist'))}`,
+    );
+    assert.equal(browseMiss.status, 404);
+
+    // 10. Video preview HTTP 206 Byte-Range streaming
+    const videoFixture = path.join(tmpRoot, 'preview.mp4');
+    fs.writeFileSync(videoFixture, Buffer.from('0123456789ABCDEF', 'ascii'));
+    store.updateJob(job.id, { videoPath: videoFixture });
+
+    const rangeOk = await invokeHandler(handler, 'GET', `/api/jobs/${job.id}/video`, undefined, {
+      range: 'bytes=0-4',
+    });
+    assert.equal(rangeOk.status, 206);
+    assert.equal(rangeOk.text, '01234');
+    assert.equal(rangeOk.headers['content-range'], 'bytes 0-4/16');
+
+    const rangeOob = await invokeHandler(handler, 'GET', `/api/jobs/${job.id}/video`, undefined, {
+      range: 'bytes=100-200',
+    });
+    assert.equal(rangeOob.status, 416);
   } finally {
     store?.close();
     fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3 });

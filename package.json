@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node src/cli.ts serve",
+    "open": "node src/cli.ts serve --open",
     "cli": "node src/cli.ts",
     "doctor": "node src/cli.ts doctor",
     "test": "node --test test/*.test.ts"

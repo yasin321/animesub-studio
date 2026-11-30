@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { JobOrchestrator } from '../agent/orchestrator.ts';
@@ -17,6 +19,63 @@ import type { PipelineBus } from '../utils/logger.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
+
+const ALLOWED_UPLOAD_EXTS = new Set([
+  '.ass',
+  '.ssa',
+  '.srt',
+  '.vtt',
+  '.torrent',
+  '.ttf',
+  '.otf',
+]);
+
+const BROWSE_MEDIA_EXTS = new Set([
+  '.mkv',
+  '.mp4',
+  '.webm',
+  '.avi',
+  '.mov',
+  '.ass',
+  '.ssa',
+  '.srt',
+  '.vtt',
+  '.torrent',
+  '.ttf',
+  '.otf',
+]);
+
+function getVideoContentType(filePath: string): string {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.mp4' || ext === '.mov') return 'video/mp4';
+  if (ext === '.webm') return 'video/webm';
+  return 'video/x-matroska';
+}
+
+function listRoots(): Array<{ name: string; path: string }> {
+  const roots: Array<{ name: string; path: string }> = [];
+  const home = os.homedir();
+  if (home && fs.existsSync(home)) {
+    roots.push({ name: 'Home', path: home });
+    for (const sub of ['Downloads', 'Videos', 'Desktop']) {
+      const p = path.join(home, sub);
+      if (fs.existsSync(p)) roots.push({ name: sub, path: p });
+    }
+  }
+  if (process.platform === 'win32') {
+    for (let code = 67; code <= 90; code++) {
+      const drive = `${String.fromCharCode(code)}:\\`;
+      try {
+        if (fs.existsSync(drive)) roots.push({ name: drive, path: drive });
+      } catch {
+        // Ignore unavailable drives
+      }
+    }
+  } else {
+    roots.push({ name: '/', path: '/' });
+  }
+  return roots;
+}
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -294,6 +353,151 @@ export function createStudioRequestHandler(params: {
           fs.createReadStream(filePath).pipe(res);
           return;
         }
+
+        if (method === 'GET' && subRoute === 'video') {
+          const job = store.getJob(jobId);
+          if (!job) {
+            sendJson(res, 404, { error: 'Job not found' });
+            return;
+          }
+          const videoFile =
+            (job.outputMkvPath && fs.existsSync(job.outputMkvPath) && job.outputMkvPath) ||
+            (job.videoPath && fs.existsSync(job.videoPath) && job.videoPath) ||
+            null;
+          if (!videoFile) {
+            sendJson(res, 404, { error: 'Video file is not available for preview' });
+            return;
+          }
+
+          const stat = fs.statSync(videoFile);
+          const contentType = getVideoContentType(videoFile);
+          const rangeHeader = req.headers.range;
+
+          if (rangeHeader) {
+            const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+            if (!match) {
+              res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
+              res.end();
+              return;
+            }
+            const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+            const end = match[2]
+              ? Math.min(stat.size - 1, Number.parseInt(match[2], 10))
+              : stat.size - 1;
+            if (start >= stat.size || start > end || start < 0) {
+              res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
+              res.end();
+              return;
+            }
+            res.writeHead(206, {
+              'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+              'Accept-Ranges': 'bytes',
+              'Content-Length': String(end - start + 1),
+              'Content-Type': contentType,
+            });
+            fs.createReadStream(videoFile, { start, end }).pipe(res);
+            return;
+          }
+
+          res.writeHead(200, {
+            'Accept-Ranges': 'bytes',
+            'Content-Length': String(stat.size),
+            'Content-Type': contentType,
+          });
+          fs.createReadStream(videoFile).pipe(res);
+          return;
+        }
+      }
+
+      // Upload small subtitle / torrent / font files via Drag & Drop
+      if (method === 'POST' && pathname === '/api/upload') {
+        const body = await readJsonBody<{ fileName?: string; contentBase64?: string }>(
+          req,
+          36 * 1024 * 1024,
+        );
+        if (!body.fileName || typeof body.contentBase64 !== 'string') {
+          sendJson(res, 400, { error: 'fileName and contentBase64 are required' });
+          return;
+        }
+        const safeBase = path.basename(body.fileName).replace(/[^a-zA-Z0-9._\-\u0600-\u06FF ]+/g, '_');
+        const ext = path.extname(safeBase).toLowerCase();
+        if (!ALLOWED_UPLOAD_EXTS.has(ext)) {
+          sendJson(res, 400, {
+            error: `Unsupported upload extension "${ext}". Allowed: ${[...ALLOWED_UPLOAD_EXTS].join(', ')}`,
+          });
+          return;
+        }
+        const rawBuf = Buffer.from(body.contentBase64, 'base64');
+        if (rawBuf.length > 25 * 1024 * 1024) {
+          sendJson(res, 413, { error: 'Uploaded file exceeds 25 MB limit' });
+          return;
+        }
+        const uploadDir = path.join(orchestrator.getConfig().dataDir, 'uploads');
+        fs.mkdirSync(uploadDir, { recursive: true });
+        const uniqueName = `${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}-${safeBase}`;
+        const destPath = path.join(uploadDir, uniqueName);
+        fs.writeFileSync(destPath, rawBuf);
+        sendJson(res, 201, {
+          filePath: destPath,
+          fileName: safeBase,
+          sizeBytes: rawBuf.length,
+        });
+        return;
+      }
+
+      // Local filesystem browser for picking large MKV/MP4 files without uploading
+      if (method === 'GET' && pathname === '/api/fs/browse') {
+        const dirParam = (url.searchParams.get('dir') ?? '').trim();
+        if (!dirParam) {
+          sendJson(res, 200, {
+            currentDir: '',
+            parentDir: null,
+            roots: listRoots(),
+            entries: [],
+          });
+          return;
+        }
+        const resolvedDir = path.resolve(dirParam);
+        if (!fs.existsSync(resolvedDir) || !fs.statSync(resolvedDir).isDirectory()) {
+          sendJson(res, 404, { error: `Directory not found: ${resolvedDir}` });
+          return;
+        }
+        const parent = path.dirname(resolvedDir);
+        const parentDir = parent !== resolvedDir ? parent : '';
+        const dirents = fs.readdirSync(resolvedDir, { withFileTypes: true });
+        const entries: Array<{ name: string; path: string; isDir: boolean; sizeBytes?: number }> = [];
+
+        for (const d of dirents) {
+          if (d.name.startsWith('$') || d.name === 'System Volume Information') continue;
+          const full = path.join(resolvedDir, d.name);
+          if (d.isDirectory()) {
+            entries.push({ name: d.name, path: full, isDir: true });
+          } else if (d.isFile() && BROWSE_MEDIA_EXTS.has(path.extname(d.name).toLowerCase())) {
+            try {
+              entries.push({
+                name: d.name,
+                path: full,
+                isDir: false,
+                sizeBytes: fs.statSync(full).size,
+              });
+            } catch {
+              // Skip unreadable entry
+            }
+          }
+        }
+
+        entries.sort((a, b) => {
+          if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+          return a.name.localeCompare(b.name);
+        });
+
+        sendJson(res, 200, {
+          currentDir: resolvedDir,
+          parentDir,
+          roots: listRoots(),
+          entries: entries.slice(0, 300),
+        });
+        return;
       }
 
       // Glossary

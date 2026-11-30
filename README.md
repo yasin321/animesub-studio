@@ -98,11 +98,12 @@ npm run doctor
 
 ### 4. Launch Full-Stack Web Studio
 ```powershell
-npm start
+npm run open   # Starts server on http://127.0.0.1:4780 and opens your browser
+# or double-click Launch-Studio.bat on Windows
 ```
 Open **`http://127.0.0.1:4780`** in your browser:
-- **Dashboard & Pipeline**: Launch jobs from local MKV/MP4, `.ass`/`.srt`, `magnet:`, `.torrent`, or RSS/Torznab feed with live SSE logs.
-- **Subtitle Studio**: Side-by-side English/Persian RTL editor with QA issue badges, inline edits, and one-click SoftSub re-muxing.
+- **Dashboard & Pipeline**: Drag & drop `.ass`/`.srt`/`.torrent`/`.ttf` files, browse local `.mkv`/`.mp4` files with the built-in File Explorer modal, or paste `magnet:` / RSS/Torznab URLs with live SSE logs.
+- **Subtitle Studio**: Built-in HTML5 Video Preview player (`HTTP 206` range streaming) with a live Persian RTL subtitle overlay, click-to-seek cue timestamps, QA badges, inline edits, and one-click SoftSub re-muxing.
 - **Glossary Manager**: Lock character, ability, and location translations per series.
 - **Settings & Doctor**: Configure LLM/Torrent/Font/BiDi settings and inspect installed system binaries.
 
@@ -161,6 +162,9 @@ node src/cli.ts run --source magnet --uri "magnet:?xt=urn:btih:..." --title "Sam
 | `PATCH` | `/api/jobs/:id/cues/:cueId` | Edit a Persian cue inline and re-run QA validation |
 | `POST` | `/api/jobs/:id/remux` | Re-export `.fa.ass`, `.fa.srt`, and SoftSub `.mkv` |
 | `GET` | `/api/jobs/:id/download/:kind` | Download `ass`, `srt`, or `mkv` output |
+| `GET` | `/api/jobs/:id/video` | Byte-range (`HTTP 206`) video preview stream |
+| `POST` | `/api/upload` | Upload `.ass`/`.srt`/`.torrent`/`.ttf` via Drag & Drop |
+| `GET` | `/api/fs/browse` | Local filesystem browser for picking large MKV/MP4 files |
 | `GET` / `POST` / `DELETE` | `/api/glossary` | Manage locked terminology per `seriesKey` |
 
 ---
