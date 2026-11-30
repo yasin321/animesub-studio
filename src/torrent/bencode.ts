@@ -28,7 +28,7 @@ function decodeValue(state: DecodeState): BencodeValue {
     const end = state.buf.indexOf(0x65, state.pos); // 'e'
     if (end === -1) throw new Error('Unterminated bencode integer');
     const raw = state.buf.toString('ascii', state.pos, end);
-    if (!/^-?(0|[1-9]\d*)$/.test(raw)) {
+    if (!/^(0|-?[1-9]\d*)$/.test(raw)) {
       throw new Error(`Invalid bencode integer: ${raw}`);
     }
     state.pos = end + 1;

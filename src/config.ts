@@ -51,7 +51,7 @@ export function saveSettingsOverrides(
   const existing = readSettingsJson(config.dataDir);
   const merged = { ...existing, ...overrides };
   fs.writeFileSync(settingsPath, JSON.stringify(merged, null, 2), 'utf8');
-  return loadConfig(config.rootDir);
+  return { ...config, ...merged };
 }
 
 function resolveDir(rootDir: string, value: string): string {

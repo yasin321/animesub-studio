@@ -110,11 +110,14 @@ export function parseTorrentFeedXml(xml: string): FeedItem[] {
   return items;
 }
 
-export async function fetchTorrentFeed(feedUrl: string): Promise<FeedItem[]> {
+export async function fetchTorrentFeed(
+  feedUrl: string,
+  fetchFn: typeof fetch = globalThis.fetch,
+): Promise<FeedItem[]> {
   if (!/^https?:\/\//i.test(feedUrl)) {
     throw new Error(`Feed URL must use http:// or https://, got: ${feedUrl}`);
   }
-  const res = await fetch(feedUrl, {
+  const res = await fetchFn(feedUrl, {
     headers: {
       Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml',
       'User-Agent': 'AnimeSubStudio/1.0',

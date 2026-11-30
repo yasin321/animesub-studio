@@ -3,7 +3,7 @@
 [![Node.js >= 24](https://img.shields.io/badge/Node.js-%3E%3D24.0-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript Native](https://img.shields.io/badge/TypeScript-Native%20Strip-3178C6?logo=typescript&logoColor=white)](https://nodejs.org/api/typescript.html)
 [![Zero NPM Dependencies](https://img.shields.io/badge/Dependencies-Zero%20NPM-blueviolet)](#-architecture)
-[![Tests](https://img.shields.io/badge/Tests-13%20Passing-brightgreen)](#-testing)
+[![Tests](https://img.shields.io/badge/Tests-26%20Passing-brightgreen)](#-testing)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **Agentic Media Downloader, Context-Aware Persian Subtitle Translator & SoftSub MKV Muxer**

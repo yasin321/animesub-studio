@@ -54,10 +54,12 @@ class GeminiProvider implements LLMProvider {
   public readonly name = 'gemini' as const;
   public readonly model: string;
   private readonly apiKey: string;
+  private readonly fetchFn: typeof fetch;
 
-  constructor(apiKey: string, model: string) {
+  constructor(apiKey: string, model: string, fetchFn: typeof fetch = globalThis.fetch) {
     this.apiKey = apiKey;
     this.model = model;
+    this.fetchFn = fetchFn;
   }
 
   public async generateJson<T>(
@@ -69,7 +71,7 @@ class GeminiProvider implements LLMProvider {
 
     return withRetry(async () => {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
-      const res = await fetch(url, {
+      const res = await this.fetchFn(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -102,11 +104,18 @@ class OpenAICompatibleProvider implements LLMProvider {
   public readonly model: string;
   private readonly apiKey: string;
   private readonly baseUrl: string;
+  private readonly fetchFn: typeof fetch;
 
-  constructor(apiKey: string, baseUrl: string, model: string) {
+  constructor(
+    apiKey: string,
+    baseUrl: string,
+    model: string,
+    fetchFn: typeof fetch = globalThis.fetch,
+  ) {
     this.apiKey = apiKey;
     this.baseUrl = baseUrl.replace(/\/+$/, '');
     this.model = model;
+    this.fetchFn = fetchFn;
   }
 
   public async generateJson<T>(
@@ -117,7 +126,7 @@ class OpenAICompatibleProvider implements LLMProvider {
     if (!this.apiKey) throw new Error('OPENAI_API_KEY is not configured');
 
     return withRetry(async () => {
-      const res = await fetch(`${this.baseUrl}/chat/completions`, {
+      const res = await this.fetchFn(`${this.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -153,10 +162,12 @@ class AnthropicProvider implements LLMProvider {
   public readonly name = 'anthropic' as const;
   public readonly model: string;
   private readonly apiKey: string;
+  private readonly fetchFn: typeof fetch;
 
-  constructor(apiKey: string, model: string) {
+  constructor(apiKey: string, model: string, fetchFn: typeof fetch = globalThis.fetch) {
     this.apiKey = apiKey;
     this.model = model;
+    this.fetchFn = fetchFn;
   }
 
   public async generateJson<T>(
@@ -167,7 +178,7 @@ class AnthropicProvider implements LLMProvider {
     if (!this.apiKey) throw new Error('ANTHROPIC_API_KEY is not configured');
 
     return withRetry(async () => {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
+      const res = await this.fetchFn('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -202,10 +213,12 @@ class OllamaProvider implements LLMProvider {
   public readonly name = 'ollama' as const;
   public readonly model: string;
   private readonly baseUrl: string;
+  private readonly fetchFn: typeof fetch;
 
-  constructor(baseUrl: string, model: string) {
+  constructor(baseUrl: string, model: string, fetchFn: typeof fetch = globalThis.fetch) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
     this.model = model;
+    this.fetchFn = fetchFn;
   }
 
   public async generateJson<T>(
@@ -214,7 +227,7 @@ class OllamaProvider implements LLMProvider {
     options: LLMGenerateOptions = {},
   ): Promise<T> {
     return withRetry(async () => {
-      const res = await fetch(`${this.baseUrl}/api/chat`, {
+      const res = await this.fetchFn(`${this.baseUrl}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -325,20 +338,28 @@ function translateMockLine(maskedText: string): string {
     "Let's go, Gyro!": 'بزن بریم، جایرو!',
     'Steel Ball Run': 'مسابقه گوی فولادی',
   };
-  const persianBody = dict[cleanBody] ?? `ترجمه فارسی: ${cleanBody}`;
+  const persianBody = dict[cleanBody] ?? `ترجمه آزمایشی فارسی (${cleanBody.length} حرف)`;
   return `${leading}${extraTags}${persianBody}${trailing}`;
 }
 
-export function createLLMProvider(config: AppConfig): LLMProvider {
+export function createLLMProvider(
+  config: AppConfig,
+  fetchFn: typeof fetch = globalThis.fetch,
+): LLMProvider {
   switch (config.llmProvider) {
     case 'gemini':
-      return new GeminiProvider(config.geminiApiKey, config.llmModel);
+      return new GeminiProvider(config.geminiApiKey, config.llmModel, fetchFn);
     case 'openai':
-      return new OpenAICompatibleProvider(config.openaiApiKey, config.openaiBaseUrl, config.llmModel);
+      return new OpenAICompatibleProvider(
+        config.openaiApiKey,
+        config.openaiBaseUrl,
+        config.llmModel,
+        fetchFn,
+      );
     case 'anthropic':
-      return new AnthropicProvider(config.anthropicApiKey, config.llmModel);
+      return new AnthropicProvider(config.anthropicApiKey, config.llmModel, fetchFn);
     case 'ollama':
-      return new OllamaProvider(config.ollamaBaseUrl, config.llmModel);
+      return new OllamaProvider(config.ollamaBaseUrl, config.llmModel, fetchFn);
     case 'mock':
       return new MockLLMProvider();
     default:

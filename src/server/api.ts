@@ -86,9 +86,24 @@ export function createStudioRequestHandler(params: {
     try {
       // Static Frontend
       if (method === 'GET' && !pathname.startsWith('/api/')) {
-        const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+        let decodedPath = pathname;
+        try {
+          decodedPath = decodeURIComponent(pathname);
+        } catch {
+          res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Bad Request');
+          return;
+        }
+        if (decodedPath.includes('\0')) {
+          res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Bad Request');
+          return;
+        }
+        const rel = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
         const resolved = path.resolve(PUBLIC_DIR, rel);
-        if (!resolved.startsWith(PUBLIC_DIR) || !fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
+        const insidePublic =
+          resolved === PUBLIC_DIR || resolved.startsWith(PUBLIC_DIR + path.sep);
+        if (!insidePublic || !fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
           res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
           res.end('Not Found');
           return;
@@ -114,8 +129,12 @@ export function createStudioRequestHandler(params: {
 
       if (method === 'PUT' && pathname === '/api/settings') {
         const body = await readJsonBody<Partial<AppConfig>>(req);
-        // Ignore masked secret placeholders sent back unchanged
+        // Ignore masked secret placeholders and immutable internal paths
         const cleaned: Partial<AppConfig> = { ...body };
+        delete cleaned.rootDir;
+        delete cleaned.dataDir;
+        delete cleaned.outputDir;
+        delete cleaned.downloadDir;
         for (const secretField of [
           'geminiApiKey',
           'openaiApiKey',
@@ -356,7 +375,13 @@ export function createStudioRequestHandler(params: {
       sendJson(res, 404, { error: 'Endpoint not found' });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      sendJson(res, 500, { error: msg });
+      const status =
+        err instanceof SyntaxError
+          ? 400
+          : msg.includes('payload too large')
+            ? 413
+            : 500;
+      sendJson(res, status, { error: msg });
     }
   };
 }
