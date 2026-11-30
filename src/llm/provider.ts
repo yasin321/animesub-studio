@@ -311,15 +311,22 @@ export class MockLLMProvider implements LLMProvider {
 }
 
 function translateMockLine(maskedText: string): string {
-  const tags = maskedText.match(/⟦(?:TAG_\d+|BR|br|H)⟧/g) ?? [];
-  const prefixTags = tags.filter((t) => !t.startsWith('⟦BR')).join('');
-  const cleanBody = maskedText.replace(/⟦(?:TAG_\d+|BR|br|H)⟧/g, ' ').replace(/\s+/g, ' ').trim();
+  const leadMatch = /^((?:⟦TAG_\d+⟧)+)\s*(.*)$/.exec(maskedText);
+  const leading = leadMatch ? leadMatch[1] : '';
+  const afterLead = leadMatch ? leadMatch[2] : maskedText;
+
+  const trailMatch = /^(.*?)((?:⟦TAG_\d+⟧)+)$/.exec(afterLead);
+  const middle = trailMatch ? trailMatch[1] : afterLead;
+  const trailing = trailMatch ? trailMatch[2] : '';
+
+  const extraTags = (middle.match(/⟦TAG_\d+⟧/g) ?? []).join('');
+  const cleanBody = middle.replace(/⟦(?:TAG_\d+|BR|br|H)⟧/g, ' ').replace(/\s+/g, ' ').trim();
   const dict: Record<string, string> = {
     "Let's go, Gyro!": 'بزن بریم، جایرو!',
     'Steel Ball Run': 'مسابقه گوی فولادی',
   };
   const persianBody = dict[cleanBody] ?? `ترجمه فارسی: ${cleanBody}`;
-  return prefixTags ? `${prefixTags}${persianBody}` : persianBody;
+  return `${leading}${extraTags}${persianBody}${trailing}`;
 }
 
 export function createLLMProvider(config: AppConfig): LLMProvider {
