@@ -1,0 +1,16 @@
+{
+  "name": "animesub-studio",
+  "version": "1.0.0",
+  "description": "Agentic anime torrent downloader, context-aware Persian subtitle translator, and SoftSub MKV muxer.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node src/cli.ts serve",
+    "cli": "node src/cli.ts",
+    "doctor": "node src/cli.ts doctor",
+    "test": "node --test test/*.test.ts"
+  }
+}

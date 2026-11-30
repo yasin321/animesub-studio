@@ -1,0 +1,16 @@
+services:
+  aria2:
+    image: p3terx/aria2-pro
+    container_name: animesub-aria2
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - RPC_PORT=6800
+      - RPC_SECRET=${ARIA2_RPC_SECRET:-animesub_secret}
+    volumes:
+      - ./downloads:/downloads
+    ports:
+      - "6800:6800"
+      - "6888:6888"
+      - "6888:6888/udp"
+    restart: unless-stopped

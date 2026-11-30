@@ -1,0 +1,19 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Runtime Data, Downloads, and Outputs
+data/
+downloads/
+output/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Node / Temp / OS
+node_modules/
+.tmp-*
+*.log
+.DS_Store
+Thumbs.db
